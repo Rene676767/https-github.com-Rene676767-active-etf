@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>主動式ETF 買賣追蹤</title>
+<style>
+:root {
+  --bg: #f4f3ef; --card: #ffffff; --side: #fbfaf7; --ink: #1c1b19; --muted: #6d6a63;
+  --line: #e3e0d8; --hover: #f0eee8; --sel: #e7ecf6;
+  --buy: #c0392b; --buy-bg: #fbecea; --sell: #1e7d4f; --sell-bg: #e6f3ec;
+  --accent: #2c4a7c; --warn-bg: #fff4d6; --warn: #7a5a00; --gone-bg: #ecebe7;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --other: #c9c7c0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161615; --card: #21211f; --side: #1b1b1a; --ink: #ecebe6; --muted: #9c9a92;
+    --line: #35342f; --hover: #2a2a27; --sel: #2a3447;
+    --buy: #ff7b6b; --buy-bg: #3a211e; --sell: #5fcf94; --sell-bg: #1b3327;
+    --accent: #9db8e8; --warn-bg: #3a3118; --warn: #e6c768; --gone-bg: #2e2e2b;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --other: #4a4944;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+    --bg: #161615; --card: #21211f; --side: #1b1b1a; --ink: #ecebe6; --muted: #9c9a92;
+    --line: #35342f; --hover: #2a2a27; --sel: #2a3447;
+    --buy: #ff7b6b; --buy-bg: #3a211e; --sell: #5fcf94; --sell-bg: #1b3327;
+    --accent: #9db8e8; --warn-bg: #3a3118; --warn: #e6c768; --gone-bg: #2e2e2b;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --other: #4a4944;
+    color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); display: flex; flex-direction: column;
+  font: 14.5px/1.55 "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif; }
+button, select, input { font: inherit; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; }
+button { cursor: pointer; } button:hover:not(:disabled) { background: var(--hover); }
+button:disabled { opacity: .45; cursor: default; }
+a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+
+header { background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px;
+  display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; flex: none; }
+header h1 { font-size: 16.5px; margin: 0; font-weight: 650; white-space: nowrap; }
+.tabs { display: flex; gap: 2px; background: var(--bg); padding: 3px; border-radius: 9px; flex-wrap: wrap; }
+.tabs a, .tabs button { padding: 4px 13px; border-radius: 7px; color: var(--muted); font-size: 13.5px;
+  white-space: nowrap; border: 0; background: transparent; }
+.tabs a:hover, .tabs button:hover { text-decoration: none; color: var(--ink); background: transparent; }
+.tabs .on { background: var(--card) !important; color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+#search { width: 190px; }
+.spacer { flex: 1; }
+.datebar { display: flex; gap: 5px; align-items: center; }
+.datebar button { padding: 6px 9px; }
+#refresh.primary { background: var(--accent); color: var(--card); border-color: var(--accent); }
+#refresh.primary:hover:not(:disabled) { filter: brightness(1.12); background: var(--accent); }
+#status { font-size: 12.5px; color: var(--muted); flex-basis: 100%; display: none; }
+#status.show { display: block; }
+progress { width: 160px; height: 8px; vertical-align: middle; margin-right: 8px; }
+
+.shell { flex: 1; display: flex; min-height: 0; }
+aside { width: 262px; flex: none; background: var(--side); border-right: 1px solid var(--line);
+  overflow-y: auto; padding: 8px; }
+aside.hidden { display: none; }
+main { flex: 1; overflow-y: auto; padding: 18px 22px 40px; min-width: 0; }
+.wrap { max-width: 1240px; margin: 0 auto; }
+.side-title { font-size: 12px; color: var(--muted); padding: 6px 8px 4px; }
+.etf-item { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; color: var(--ink); }
+.etf-item:hover { background: var(--hover); text-decoration: none; }
+.etf-item.on { background: var(--sel); }
+.etf-item.off { color: var(--muted); }
+.etf-item .nm { flex: 1; min-width: 0; line-height: 1.3; }
+.etf-item .nm b { display: block; font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.etf-item .nm span { font-size: 11.5px; color: var(--muted); }
+.cnt { display: inline-flex; gap: 4px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.cnt i { font-style: normal; padding: 0 6px; border-radius: 9px; min-width: 24px; text-align: center; }
+.cnt .b { background: var(--buy-bg); color: var(--buy); } .cnt .s { background: var(--sell-bg); color: var(--sell); }
+.cnt .z { color: var(--muted); opacity: .6; }
+
+h2 { font-size: 21px; margin: 0 0 2px; } h3 { font-size: 15px; margin: 0 0 10px; }
+.sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 11px;
+  padding: 14px 16px; margin-bottom: 14px; overflow-x: auto; }
+.card.buyc { border-top: 3px solid var(--buy); } .card.sellc { border-top: 3px solid var(--sell); }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px;
+  border-bottom: 1px solid var(--line); padding: 6px 8px; white-space: nowrap; }
+th[data-sort] { cursor: pointer; user-select: none; } th[data-sort]:hover { color: var(--ink); }
+th.sorted { color: var(--ink); font-weight: 650; }
+td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+table tr:hover td { background: var(--hover); }
+tr.click { cursor: pointer; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.two b { display: block; font-weight: 600; } .two small { color: var(--muted); font-size: 12px; }
+.code { color: var(--muted); font-size: 12px; margin-left: 4px; }
+.buy { color: var(--buy); } .sell { color: var(--sell); }
+.tag { display: inline-block; font-size: 12px; padding: 1px 9px; border-radius: 10px; white-space: nowrap; }
+.tag.buy { background: var(--buy-bg); color: var(--buy); }
+.tag.sell { background: var(--sell-bg); color: var(--sell); }
+.tag.new { background: var(--warn-bg); color: var(--warn); font-weight: 650; }
+.tag.exit { background: var(--gone-bg); color: var(--muted); font-weight: 650; }
+.tag.warn { background: var(--warn-bg); color: var(--warn); font-size: 11px; }
+.chips a { display: inline-block; margin: 0 4px 3px 0; }
+.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.kpi .lab { color: var(--muted); font-size: 13px; }
+.kpi .big { font-size: 30px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.kpi .big small { font-size: 15px; font-weight: 600; }
+.kpi .foot { color: var(--muted); font-size: 13px; }
+.filters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+.filt { text-align: left; padding: 9px 12px; border-radius: 10px; border-width: 1.5px; line-height: 1.3; }
+.filt span { font-size: 13px; display: block; } .filt b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.filt b small { font-size: 12px; font-weight: 500; margin-left: 3px; }
+.filt.new { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+.filt.exit { background: var(--gone-bg); border-color: var(--muted); color: var(--ink); }
+.filt.buy { background: var(--buy-bg); border-color: var(--buy); color: var(--buy); }
+.filt.sell { background: var(--sell-bg); border-color: var(--sell); color: var(--sell); }
+.filt.offf { background: var(--card); border-color: var(--line); color: var(--muted); }
+.info { display: grid; grid-template-columns: max-content 1fr; gap: 7px 16px; }
+.info dt { color: var(--muted); } .info dd { margin: 0; }
+.empty { color: var(--muted); padding: 10px 0; }
+.note { color: var(--muted); font-size: 12px; margin-top: 12px; }
+.bar { height: 5px; border-radius: 3px; background: var(--line); min-width: 50px; }
+.bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); opacity: .7; }
+/* 圖表 */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; visibility: hidden; }
+.tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 10px; font-size: 12.5px; box-shadow: 0 3px 10px rgba(0,0,0,.12);
+  white-space: nowrap; visibility: hidden; z-index: 3; font-variant-numeric: tabular-nums; }
+.tip i, .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+.legend { display: flex; gap: 18px; justify-content: center; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.donut { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+.donut svg { width: 170px; height: 170px; flex: none; }
+.donut table { width: auto; min-width: 240px; } .donut td { border: 0; padding: 4px 8px; }
+#mobile-etf { display: none; width: 100%; margin-bottom: 12px; }
+@media (max-width: 900px) {
+  .cols { grid-template-columns: 1fr; }
+  aside { display: none; } #mobile-etf { display: block; }
+  main { padding: 12px; } #search { width: 130px; }
+  .filters { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>主動式ETF 買賣追蹤</h1>
+  <nav class="tabs" id="nav">
+    <a href="#/list" data-tab="list">ETF列表</a>
+    <a href="#/etf" data-tab="etf">個別ETF</a>
+    <a href="#/overview" data-tab="overview">買賣排行</a>
+    <a href="#/stock" data-tab="stock">個股查詢</a>
+  </nav>
+  <input id="search" list="search-list" placeholder="搜尋股票或ETF…" autocomplete="off">
+  <datalist id="search-list"></datalist>
+  <span class="spacer"></span>
+  <div class="datebar">
+    <button id="prev" title="前一個交易日">◀</button>
+    <select id="date" title="資料日期"></select>
+    <button id="next" title="後一個交易日">▶</button>
+  </div>
+  <button id="refresh" class="primary" hidden title="重新抓取每一檔ETF的最新持股與股價">更新資料</button>
+  <div id="status"></div>
+</header>
+<div class="shell">
+  <aside id="side"></aside>
+  <main><div class="wrap" id="app"><div class="empty">載入中…</div></div></main>
+</div>
+<script>
+let DATA = /*DATA*/null;
+const MODE = /*MODE*/'live';   // live: 本機 app.py;artifact: 分享頁面(資料讀 data.json,不能用 #/ 網址)
+const LIVE = DATA === null && MODE === 'live';
+let route = '';
+const curRoute = () => MODE === 'artifact' ? route : location.hash.slice(1);
+function go(path) { if (MODE === 'artifact') { route = path; rerender(false); } else location.hash = '#' + path; }   // 由 app.py 提供時,資料走 /api/data,並可按「更新資料」
+const T = {ETF:0, STOCK:1, KIND:2, ADJ:3, VALUE:4, PW:5, W:6, FLAG:7, GAP:8, RATIO:9};
+const KIND = {new:'新增', exit:'刪除', buy:'加碼', sell:'減碼'};
+const KINDS = ['new', 'exit', 'buy', 'sell'];
+const isBuy = k => k === 'new' || k === 'buy';
+const ETF_TABS = [['daily', '操作日報'], ['holdings', '成分股'], ['premium', '折溢價'], ['info', '總覽']];
+let curDate = null, lastEtf = null, lastTab = 'daily', range = 60;
+let kindsOn = new Set(KINDS), listSort = {key: 'aum', dir: -1}, holdSort = {key: 'w', dir: -1};
+const $ = id => document.getElementById(id);
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (n, d = 0) => n == null ? '–' : n.toLocaleString('zh-TW', {minimumFractionDigits: d, maximumFractionDigits: d});
+const lots = n => fmt(Math.abs(n) / 1000, Math.abs(n) < 10000 && n % 1000 ? 1 : 0);
+const signed = (n, s) => (n > 0 ? '+' : n < 0 ? '−' : '') + s;
+const yi = (v, d = 1) => v == null ? '–' : fmt(v / 1e8, d) + ' 億';
+function money(v) {
+  if (v == null) return '–';
+  const a = Math.abs(v);
+  return signed(v, a >= 1e8 ? fmt(a / 1e8, 2) + ' 億' : fmt(a / 1e4) + ' 萬');
+}
+const pct = w => w ? w.toFixed(2) + '%' : '–';
+const spct = (x, d = 2) => x == null ? '–' : signed(x, Math.abs(x).toFixed(d) + '%');
+const cls = n => n > 0 ? 'buy' : n < 0 ? 'sell' : '';
+const dayTrades = d => DATA.trades[d] || [];
+const short = n => n.replace(/^主動/, '');
+const stockLink = c => `<a href="#/stock/${esc(c)}">${esc(DATA.names[c] || c)}</a><span class="code">${esc(c)}</span>`;
+const etfLink = c => `<a href="#/etf/${esc(c)}">${esc(DATA.etfs[c] ? DATA.etfs[c].name : c)}</a><span class="code">${esc(c)}</span>`;
+const kindTag = t => `<span class="tag ${t[T.KIND]}">${KIND[t[T.KIND]]}</span>` +
+  (t[T.FLAG] === 'split' ? ' <span class="tag warn" title="股數大幅變動但權重幾乎不變,可能是除權或分割,未列入統計">疑似除權</span>' : '') +
+  (t[T.GAP] > 5 ? ` <span class="tag warn" title="前一筆資料在 ${t[T.GAP]} 天前,此為多日累計變動">跨${t[T.GAP]}日</span>` : '');
+const SER = {D: 0, NAV: 1, AUM: 2, CLOSE: 3};
+const rowAt = (e, d) => e.series.find(r => r[0] === d);
+const prem = r => r && r[SER.NAV] && r[SER.CLOSE] ? (r[SER.CLOSE] / r[SER.NAV] - 1) * 100 : null;
+function ret(e, n) {   // 最近 n 個交易日的股價報酬
+  const px = e.series.filter(r => r[SER.CLOSE]);
+  if (px.length <= n) return null;
+  return (px[px.length - 1][SER.CLOSE] / px[px.length - 1 - n][SER.CLOSE] - 1) * 100;
+}
+function dayCounts() {
+  const c = {};
+  for (const t of dayTrades(curDate)) if (!t[T.FLAG]) (c[t[T.ETF]] ||= [0, 0])[isBuy(t[T.KIND]) ? 0 : 1]++;
+  return c;
+}
+const cntHtml = x => `<span class="cnt"><i class="${x[0] ? 'b' : 'z'}" title="買入檔數">${x[0]}</i><i class="${x[1] ? 's' : 'z'}" title="賣出檔數">${x[1]}</i></span>`;
+
+/* ---------- 圖表:單一 Y 軸的折線 / 長條,含游標十字線與提示 ---------- */
+let chartSeq = 0; const charts = {};
+function chart(labels, series, opt = {}) {
+  const W = 760, H = opt.h || 250, L = 8, R = 52, Tp = 10, B = 24, pw = W - L - R, ph = H - Tp - B, n = labels.length;
+  if (!n) return '<div class="empty">沒有足夠的資料可以繪圖</div>';
+  const vals = series.flatMap(s => s.values).filter(v => v != null);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (opt.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const pad = (hi - lo) * 0.08 || 1; lo -= opt.zero && lo === 0 ? 0 : pad; hi += pad;
+  const x = i => L + (i + 0.5) * pw / n, y = v => Tp + (hi - v) / (hi - lo) * ph;
+  const d = opt.digits ?? 2;
+  let g = '';
+  for (let k = 0; k <= 4; k++) {
+    const v = lo + (hi - lo) * k / 4;
+    g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${W - R + 6}" y="${y(v) + 4}">${v.toFixed(d)}</text>`;
+  }
+  const step = Math.max(1, Math.ceil(n / 6));
+  for (let i = 0; i < n; i += step) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(labels[i].slice(5).replace('-', '/'))}</text>`;
+  let marks = '';
+  for (const s of series) {
+    if (s.type === 'bar') {
+      const bw = Math.max(1.5, pw / n - 2);
+      s.values.forEach((v, i) => { if (v != null) marks += `<rect x="${x(i) - bw / 2}" width="${bw}" y="${Math.min(y(v), y(0))}" height="${Math.max(1, Math.abs(y(v) - y(0)))}" rx="1.5" fill="var(${v >= 0 ? '--buy' : '--sell'})"/>`; });
+      marks += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1"/>`;
+    } else {
+      let p = '', pen = false;
+      s.values.forEach((v, i) => { if (v == null) { pen = false; return; } p += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`; pen = true; });
+      marks += `<path d="${p}" fill="none" stroke="var(${s.color})" stroke-width="2" stroke-linejoin="round"/>`;
+    }
+  }
+  const id = 'c' + (++chartSeq);
+  charts[id] = {labels, series, n, L, pw, W, d, unit: opt.unit || ''};
+  const legend = series.length > 1 ? `<div class="legend">${series.map(s => `<span><i style="background:var(${s.color})"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
+  return `${legend}<div class="chart" data-chart="${id}"><svg viewBox="0 0 ${W} ${H}">${g}${marks}<line class="cross" y1="${Tp}" y2="${H - B}"/></svg><div class="tip"></div></div>`;
+}
+document.addEventListener('mousemove', ev => {
+  const box = ev.target.closest && ev.target.closest('[data-chart]');
+  document.querySelectorAll('.tip').forEach(t => { if (!box || t.parentNode !== box) { t.style.visibility = 'hidden'; t.parentNode.querySelector('.cross').style.visibility = 'hidden'; } });
+  if (!box) return;
+  const c = charts[box.dataset.chart], r = box.getBoundingClientRect(), sx = (ev.clientX - r.left) / r.width * c.W;
+  const i = Math.max(0, Math.min(c.n - 1, Math.floor((sx - c.L) / c.pw * c.n)));
+  const cx = c.L + (i + 0.5) * c.pw / c.n, cross = box.querySelector('.cross'), tip = box.querySelector('.tip');
+  cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.style.visibility = 'visible';
+  tip.innerHTML = `<b>${esc(c.labels[i])}</b><br>` + c.series.map(s => {
+    const v = s.values[i], col = s.type === 'bar' ? (v >= 0 ? '--buy' : '--sell') : s.color;
+    return `<i style="background:var(${col})"></i>${esc(s.name)} ${v == null ? '–' : (s.type === 'bar' ? signed(v, Math.abs(v).toFixed(c.d)) : v.toFixed(c.d)) + c.unit}`;
+  }).join('<br>');
+  tip.style.visibility = 'visible';
+  const px = cx / c.W * r.width;
+  tip.style.left = (px > r.width / 2 ? px - tip.offsetWidth - 12 : px + 12) + 'px';
+  tip.style.top = '8px';
+});
+
+/* ---------- ETF 列表 ---------- */
+function listPage() {
+  const c = dayCounts();
+  const rows = Object.entries(DATA.etfs).map(([code, e]) => {
+    const q = e.quote, last = [...e.series].reverse().find(r => prem(r) != null);
+    return {code, e, px: q ? q[1] : null, chg: q && q[2] != null ? q[2] / (q[1] - q[2]) * 100 : null,
+      chgAmt: q ? q[2] : null, vol: q ? q[3] : null, val: q ? q[4] : null,
+      w1: ret(e, 5), m1: ret(e, 20), prem: prem(last), aum: e.aum, cnt: c[code] || [0, 0],
+      has: e.dates.includes(curDate), qd: q ? q[0] : null};
+  });
+  const k = listSort.key;
+  const get = r => k === 'code' ? r.code : k === 'cnt' ? r.cnt[0] + r.cnt[1] : r[k];
+  rows.sort((a, b) => (get(a) == null) - (get(b) == null) || (get(a) > get(b) ? 1 : get(a) < get(b) ? -1 : 0) * listSort.dir);
+  const th = (key, label, num = true) => `<th class="${num ? 'num' : ''} ${k === key ? 'sorted' : ''}" data-sort="${key}">${label}${k === key ? (listSort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+  const qd = rows.map(r => r.qd).filter(Boolean).sort().pop();
+  return `<h2>ETF列表</h2>
+    <div class="sub">${Object.keys(DATA.etfs).length} 檔台股主動式ETF。股價日期 ${esc(qd || '–')};買/賣檔數為 ${esc(curDate)} 的持股異動。點欄位標題可排序,點任一列看該檔明細。</div>
+    <div class="card"><table id="list">
+      <tr>${th('code', 'ETF', false)}${th('px', '股價')}${th('chg', '漲跌幅')}${th('vol', '成交量(成交金額)')}${th('w1', '1週報酬')}${th('m1', '1月報酬')}${th('prem', '折溢價')}${th('aum', '資產規模')}${th('cnt', '買 / 賣檔數')}</tr>` +
+      rows.map(r => `<tr class="click" data-href="#/etf/${esc(r.code)}">
+        <td class="two"><b>${esc(r.code)}</b><small>${esc(r.e.name)}</small></td>
+        <td class="num ${cls(r.chgAmt)}"><b>${fmt(r.px, 2)}</b></td>
+        <td class="num two ${cls(r.chgAmt)}"><b>${r.chgAmt == null ? '–' : (r.chgAmt > 0 ? '▲' : r.chgAmt < 0 ? '▼' : '') + Math.abs(r.chgAmt).toFixed(2)}</b><small class="${cls(r.chgAmt)}">${spct(r.chg)}</small></td>
+        <td class="num two"><b>${r.vol == null ? '–' : fmt(r.vol / 1000)} 張</b><small>${r.val == null ? '' : '(' + yi(r.val, 1) + ')'}</small></td>
+        <td class="num ${cls(r.w1)}">${spct(r.w1, 1)}</td>
+        <td class="num ${cls(r.m1)}">${spct(r.m1, 1)}</td>
+        <td class="num ${cls(r.prem)}">${spct(r.prem)}</td>
+        <td class="num">${yi(r.aum, 0)}</td>
+        <td class="num">${r.has ? cntHtml(r.cnt) : '<small class="code">當日無資料</small>'}</td></tr>`).join('') +
+    `</table></div>` +
+    (DATA.pending.length || DATA.unsupported.length ? `<div class="note">尚無資料:${[...DATA.pending, ...DATA.unsupported].map(p => `${esc(p[1])}(${esc(p[0])})`).join('、')}</div>` : '');
+}
+
+/* ---------- 側欄 ---------- */
+function renderSide(sel, tab) {
+  const c = dayCounts();
+  const item = code => {
+    const e = DATA.etfs[code], has = e.dates.includes(curDate);
+    return `<a class="etf-item ${code === sel ? 'on' : ''}" href="#/etf/${esc(code)}/${tab}">
+      <span class="nm"><b>${esc(short(e.name))}</b><span>${esc(code)}${has ? '' : ' · 當日無資料'}</span></span>
+      ${has ? cntHtml(c[code] || [0, 0]) : ''}</a>`;
+  };
+  const off = (p, why) => `<div class="etf-item off"><span class="nm"><b>${esc(short(p[1]))}</b><span>${esc(p[0])} · ${why}</span></span></div>`;
+  const codes = Object.keys(DATA.etfs);
+  $('side').innerHTML = `<div class="side-title">ETF(${codes.length} 檔)<span style="float:right">買 / 賣 檔數</span></div>` +
+    codes.map(item).join('') + DATA.pending.map(p => off(p, '投信尚未公告持股')).join('') +
+    DATA.unsupported.map(p => off(p, '尚未支援')).join('');
+  const on = $('side').querySelector('.on');
+  if (on) on.scrollIntoView({block: 'nearest'});
+}
+
+/* ---------- 個別 ETF:操作日報 ---------- */
+function scaleNote(code) {
+  const s = (DATA.scales[curDate] || {})[code];
+  if (!s) return '';
+  const parts = [];
+  if (s[1] != null && Math.abs(s[1]) >= 0.0005) parts.push(`受益權單位數 ${spct(s[1] * 100)}(${s[1] > 0 ? '淨申購' : '淨買回'})`);
+  if (Math.abs(s[0]) >= 0.003) parts.push(`全體持股等比例 ${spct(s[0] * 100)},已從下表扣除`);
+  return parts.length ? `<div class="sub">${parts.join(';')}</div>` : '';
+}
+function ratioText(t) {
+  if (t[T.KIND] === 'new') return '100%';
+  if (t[T.KIND] === 'exit') return '−100%';
+  const r = t[T.RATIO];
+  return r == null ? '–' : Math.abs(r) > 10 ? '>10倍' : (Math.abs(r) * 100).toFixed(2) + '%';
+}
+function dailyTab(code) {
+  const e = DATA.etfs[code], i = e.dates.indexOf(curDate);
+  if (i < 0) return '<div class="card empty">這一天沒有這檔ETF的持股資料,請切換日期。</div>';
+  const r = rowAt(e, curDate), prev = i > 0 ? rowAt(e, e.dates[i - 1]) : null;
+  const aumChg = prev && prev[SER.AUM] ? (r[SER.AUM] / prev[SER.AUM] - 1) * 100 : null, p = prem(r);
+  const kpis = `<div class="kpis">
+    <div class="card kpi"><div class="lab">基金規模</div><div class="big">${fmt(r[SER.AUM] / 1e8, 1)} <small>億</small></div>
+      <div class="foot">較前日 <span class="${cls(aumChg)}">${spct(aumChg)}</span></div></div>
+    <div class="card kpi"><div class="lab">折溢價</div><div class="big ${cls(p)}">${p == null ? '–' : signed(p, Math.abs(p).toFixed(2))} <small>%</small></div>
+      <div class="foot">股價 ${fmt(r[SER.CLOSE], 2)}|淨值 ${fmt(r[SER.NAV], 2)}</div></div></div>`;
+  if (i === 0) return kpis + '<div class="card empty">這是這檔ETF的第一筆資料,沒有前一日可以比較。</div>';
+  const all = dayTrades(curDate).filter(t => t[T.ETF] === code);
+  const count = k => all.filter(t => t[T.KIND] === k).length;
+  const ts = all.filter(t => kindsOn.has(t[T.KIND])).sort((a, b) => Math.abs(b[T.VALUE] || 0) - Math.abs(a[T.VALUE] || 0));
+  const filters = `<div class="filters">${KINDS.map(k => `<button class="filt ${k} ${kindsOn.has(k) ? '' : 'offf'}" data-kind="${k}" aria-pressed="${kindsOn.has(k)}"><span>${KIND[k]} ${kindsOn.has(k) ? '✓' : ''}</span><b>${count(k)}<small>檔</small></b></button>`).join('')}</div>`;
+  const table = !all.length ? '<div class="empty">這一天持股沒有異動。</div>'
+    : !ts.length ? '<div class="empty">目前的篩選條件下沒有資料。</div>'
+    : `<table><tr><th>標的</th><th>狀態</th><th class="num">持股變動(張)</th><th class="num">變動幅度</th><th class="num">估計金額</th><th class="num">目前權重 / 變動</th></tr>` +
+      ts.map(t => `<tr><td>${stockLink(t[T.STOCK])}</td><td>${kindTag(t)}</td>
+        <td class="num ${cls(t[T.ADJ])}"><b>${signed(t[T.ADJ], lots(t[T.ADJ]))}</b></td>
+        <td class="num">${ratioText(t)}</td>
+        <td class="num ${cls(t[T.VALUE])}">${money(t[T.VALUE])}</td>
+        <td class="num two"><b>${pct(t[T.W])}</b><small>${spct(t[T.W] - t[T.PW])}</small></td></tr>`).join('') + '</table>';
+  return kpis + scaleNote(code) + filters +
+    `<div class="card"><h3>共 ${all.length} 檔異動</h3>${table}</div>`;
+}
+
+/* ---------- 個別 ETF:成分股 ---------- */
+function holdingsTab(code) {
+  const e = DATA.etfs[code], top = e.holdings.slice(0, 4);
+  const rest = Math.max(0, 100 - top.reduce((s, h) => s + (h[2] || 0), 0));
+  const segs = [...top.map((h, i) => [DATA.names[h[0]] || h[0], h[2] || 0, `--s${i + 1}`]), ['其他', rest, '--other']];
+  const R = 62, C = 2 * Math.PI * R; let acc = 0;
+  const arcs = segs.map(([n, w, col]) => {
+    const len = Math.max(0, w / 100 * C - 2), off = -acc / 100 * C; acc += w;
+    return `<circle cx="85" cy="85" r="${R}" fill="none" stroke="var(${col})" stroke-width="26" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${off}" transform="rotate(-90 85 85)"><title>${esc(n)} ${w.toFixed(2)}%</title></circle>`;
+  }).join('');
+  const qp = c => { const q = DATA.quotes[c]; return q && q[1] != null && q[0] - q[1] ? q[1] / (q[0] - q[1]) * 100 : null; };
+  const hs = e.holdings.map(h => ({c: h[0], sh: h[1], w: h[2], px: DATA.quotes[h[0]] ? DATA.quotes[h[0]][0] : null, chg: qp(h[0])}));
+  const k = holdSort.key;
+  hs.sort((a, b) => (a[k] == null) - (b[k] == null) || (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0) * holdSort.dir);
+  const th = (key, label) => `<th class="num ${k === key ? 'sorted' : ''}" data-hsort="${key}">${label}${k === key ? (holdSort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+  return `<div class="card"><div class="donut"><svg viewBox="0 0 170 170">${arcs}</svg>
+      <table>${segs.map(([n, w, col]) => `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(${col});margin-right:8px"></i>${esc(n)}</td><td class="num">${w.toFixed(2)}%</td></tr>`).join('')}</table>
+      <div class="sub" style="margin:0">持股資料日 ${esc(e.latest)}<br>股價日期 ${esc(DATA.quote_date || '–')}<br>「其他」含其餘持股、期貨與現金</div></div></div>
+    <div class="card"><table id="hold"><tr><th>標的</th><th class="num">持股市值 / 張數</th>${th('w', '權重')}<th></th>${th('chg', '股價 / 漲跌幅')}</tr>` +
+      hs.map(h => `<tr><td class="two"><b><a href="#/stock/${esc(h.c)}">${esc(DATA.names[h.c] || h.c)}</a></b><small>${esc(h.c)}</small></td>
+        <td class="num two"><b>${h.w && e.aum ? yi(h.w / 100 * e.aum, 1) : '–'}</b><small>${lots(h.sh)} 張</small></td>
+        <td class="num"><b>${pct(h.w)}</b></td>
+        <td style="width:16%"><div class="bar"><i style="width:${((h.w || 0) / (e.holdings[0][2] || 1) * 100).toFixed(1)}%"></i></div></td>
+        <td class="num two"><b>${fmt(h.px, h.px >= 1000 ? 0 : 2)}</b><small class="${cls(h.chg)}">${spct(h.chg)}</small></td></tr>`).join('') +
+    `</table></div>`;
+}
+
+/* ---------- 個別 ETF:折溢價、總覽 ---------- */
+const RANGES = [[20, '1月'], [60, '3月'], [120, '6月'], [240, '1年'], [0, '全部']];
+const rangeBtns = () => `<div class="tabs" style="display:inline-flex;margin-bottom:10px">${RANGES.map(([n, l]) => `<button data-range="${n}" class="${range === n ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+function premiumTab(code) {
+  const e = DATA.etfs[code];
+  let rows = e.series.filter(r => prem(r) != null);
+  if (!rows.length) return '<div class="card empty">還沒有同時具備股價與淨值的資料。股價回補完成後,重新整理頁面即可看到。</div>';
+  if (range) rows = rows.slice(-range);
+  const labels = rows.map(r => r[0]);
+  return rangeBtns() +
+    `<div class="card"><h3>折溢價(%)</h3>${chart(labels, [{name: '折溢價', type: 'bar', values: rows.map(prem)}], {zero: true, unit: '%', h: 220})}</div>
+    <div class="card"><h3>股價與淨值(元)</h3>${chart(labels, [{name: '股價', color: '--s2', values: rows.map(r => r[SER.CLOSE])}, {name: '淨值', color: '--s1', values: rows.map(r => r[SER.NAV])}], {h: 240})}</div>
+    <div class="card"><table><tr><th>日期</th><th class="num">股價</th><th class="num">淨值</th><th class="num">折溢價(%)</th></tr>` +
+      [...rows].reverse().slice(0, 60).map(r => `<tr><td>${esc(r[0])}</td><td class="num">${fmt(r[SER.CLOSE], 2)}</td><td class="num">${fmt(r[SER.NAV], 2)}</td><td class="num ${cls(prem(r))}"><b>${spct(prem(r))}</b></td></tr>`).join('') +
+    `</table></div>`;
+}
+function infoTab(code) {
+  const e = DATA.etfs[code];
+  let rows = e.series.filter(r => r[SER.CLOSE] || r[SER.NAV]);
+  if (range) rows = rows.slice(-range);
+  const usePx = rows.filter(r => r[SER.CLOSE]).length >= rows.filter(r => r[SER.NAV]).length / 2;   // 股價資料不足時改畫淨值
+  const vals = rows.map(r => usePx ? r[SER.CLOSE] : r[SER.NAV]);
+  return rangeBtns() + `<div class="card"><h3>${usePx ? '股價走勢' : '淨值走勢'}(元)</h3>${chart(rows.map(r => r[0]), [{name: usePx ? '股價' : '淨值', color: '--s1', values: vals}], {h: 260})}</div>
+    <div class="card"><h3>基本資料</h3><dl class="info">
+      <dt>資產規模</dt><dd>${yi(e.aum, 1)}(${esc(e.latest)})</dd>
+      <dt>每單位淨值</dt><dd>${fmt(e.nav, 2)} 元</dd>
+      <dt>受益權單位數</dt><dd>${yi(e.units, 2)}</dd>
+      <dt>持股檔數</dt><dd>${e.holdings.length} 檔</dd>
+      <dt>1週 / 1月報酬</dt><dd><span class="${cls(ret(e, 5))}">${spct(ret(e, 5), 1)}</span> / <span class="${cls(ret(e, 20))}">${spct(ret(e, 20), 1)}</span>(股價,不含配息)</dd>
+      <dt>基金名稱</dt><dd>${esc(e.name)}</dd>
+      <dt>持股資料涵蓋</dt><dd>${esc(e.dates[0])} ~ ${esc(e.latest)},共 ${e.dates.length} 個交易日</dd>
+    </dl></div>`;
+}
+function etfPage(code, tab) {
+  const e = DATA.etfs[code], q = e.quote;
+  const chgPct = q && q[2] != null ? q[2] / (q[1] - q[2]) * 100 : null;
+  const body = tab === 'holdings' ? holdingsTab(code) : tab === 'premium' ? premiumTab(code) : tab === 'info' ? infoTab(code) : dailyTab(code);
+  return `<select id="mobile-etf">${Object.entries(DATA.etfs).map(([c, x]) => `<option value="${esc(c)}" ${c === code ? 'selected' : ''}>${esc(c)} ${esc(x.name)}</option>`).join('')}</select>
+    <h2>${esc(code)} <span style="font-weight:500;font-size:17px">${esc(e.name)}</span></h2>
+    <div class="sub">${q ? `股價 <b class="${cls(q[2])}">${fmt(q[1], 2)}</b> <span class="${cls(q[2])}">${spct(chgPct)}</span>(${esc(q[0])})　` : ''}淨值 ${fmt(e.nav, 2)}(${esc(e.latest)})</div>
+    <nav class="tabs" style="display:inline-flex;margin-bottom:14px">${ETF_TABS.map(([k, l]) => `<a href="#/etf/${esc(code)}/${k}" class="${k === tab ? 'on' : ''}">${l}${k === 'daily' ? ' ' + esc(curDate.slice(5).replace('-', '/')) : ''}</a>`).join('')}</nav>
+    ${body}`;
+}
+
+/* ---------- 買賣排行 ---------- */
+function overview() {
+  const trades = dayTrades(curDate).filter(t => !t[T.FLAG]);
+  const agg = {};
+  for (const t of trades) {
+    const a = agg[t[T.STOCK]] ||= {stock: t[T.STOCK], buyers: [], sellers: [], value: 0, adj: 0};
+    (isBuy(t[T.KIND]) ? a.buyers : a.sellers).push(t);
+    a.value += t[T.VALUE] || 0; a.adj += t[T.ADJ];
+  }
+  const side = (key, sign) => {
+    const rows = Object.values(agg).filter(a => a[key].length && sign * a.value > 0)
+      .sort((x, y) => y[key].length - x[key].length || sign * (y.value - x.value)).slice(0, 30);
+    if (!rows.length) return '<div class="empty">這一天沒有資料</div>';
+    return `<table><tr><th>股票</th><th class="num">檔數</th><th class="num">合計張數</th><th class="num">估計金額</th><th>ETF</th></tr>` +
+      rows.map(a => `<tr><td>${stockLink(a.stock)}</td><td class="num">${a[key].length}</td>
+        <td class="num ${cls(a.adj)}">${signed(a.adj, lots(a.adj))}</td>
+        <td class="num ${cls(a.value)}">${money(a.value)}</td>
+        <td class="chips">${a[key].map(t => `<a class="tag ${t[T.KIND]}" href="#/etf/${esc(t[T.ETF])}" title="${esc(DATA.etfs[t[T.ETF]].name)} ${KIND[t[T.KIND]]}">${esc(t[T.ETF])}</a>`).join('')}</td></tr>`).join('') + '</table>';
+  };
+  const sum = a => a.reduce((x, t) => x + (t[T.VALUE] || 0), 0);
+  const etfRows = Object.entries(DATA.etfs).map(([code, e]) => {
+    const ts = trades.filter(t => t[T.ETF] === code);
+    const b = ts.filter(t => isBuy(t[T.KIND])), s = ts.filter(t => !isBuy(t[T.KIND]));
+    return `<tr><td>${etfLink(code)}</td>` + (e.dates.includes(curDate)
+      ? `<td class="num">${b.length}</td><td class="num buy">${b.length ? money(sum(b)) : '–'}</td>
+         <td class="num">${s.length}</td><td class="num sell">${s.length ? money(sum(s)) : '–'}</td>
+         <td class="num ${cls(sum(ts))}">${ts.length ? money(sum(ts)) : '–'}</td>`
+      : `<td colspan="5" class="empty">當日無持股資料</td>`) + '</tr>';
+  }).join('');
+  return `<h2>${esc(curDate)} 買賣排行</h2>
+    <div class="sub">跨所有ETF彙整:哪些股票被最多檔同時買入或賣出。已排除申購買回造成的全體持股等比例變動;金額依權重與淨資產估算。</div>
+    <div class="cols">
+      <div class="card buyc"><h3 class="buy">買入排行</h3>${side('buyers', 1)}</div>
+      <div class="card sellc"><h3 class="sell">賣出排行</h3>${side('sellers', -1)}</div>
+    </div>
+    <div class="card"><h3>各ETF當日合計</h3>
+      <table><tr><th>ETF</th><th class="num">買入檔數</th><th class="num">買入金額</th><th class="num">賣出檔數</th><th class="num">賣出金額</th><th class="num">淨額</th></tr>${etfRows}</table>
+    </div>`;
+}
+
+/* ---------- 個股查詢 ---------- */
+function stockPage(code) {
+  if (!code) return `<h2>個股查詢</h2><div class="sub">在上方搜尋框輸入股票代號或名稱,查看哪些主動式ETF持有,以及歷來的買賣紀錄。</div>`;
+  const holders = Object.entries(DATA.etfs).map(([c, e]) => [c, e, e.holdings.find(h => h[0] === code)])
+    .filter(x => x[2]).sort((a, b) => b[2][2] - a[2][2]);
+  const hist = [];
+  for (const d of DATA.dates) for (const t of dayTrades(d)) if (t[T.STOCK] === code) hist.push([d, t]);
+  hist.reverse();
+  const q = DATA.quotes[code];
+  return `<h2>${esc(DATA.names[code] || code)} <span class="code">${esc(code)}</span></h2>
+    <div class="sub">${q ? `收盤 ${fmt(q[0], 2)} <span class="${cls(q[1])}">${spct(q[1] / (q[0] - q[1]) * 100)}</span>(${esc(DATA.quote_date)})　` : ''}目前有 ${holders.length} 檔追蹤中的主動式ETF持有</div>
+    <div class="card"><h3>目前持有的ETF</h3>` + (holders.length
+      ? `<table><tr><th>ETF</th><th class="num">張數</th><th class="num">權重</th><th>資料日</th></tr>` +
+        holders.map(([c, e, h]) => `<tr><td>${etfLink(c)}</td><td class="num">${lots(h[1])}</td><td class="num">${pct(h[2])}</td><td>${esc(e.latest)}</td></tr>`).join('') + '</table>'
+      : '<div class="empty">目前沒有ETF持有</div>') + `</div>
+    <div class="card"><h3>買賣紀錄</h3>` + (hist.length
+      ? `<table><tr><th>日期</th><th>ETF</th><th>狀態</th><th class="num">張數</th><th class="num">估計金額</th><th class="num">權重 前→後</th></tr>` +
+        hist.slice(0, 400).map(([d, t]) => `<tr><td><a href="#/etf/${esc(t[T.ETF])}/daily" data-date="${esc(d)}">${esc(d)}</a></td><td>${etfLink(t[T.ETF])}</td><td>${kindTag(t)}</td>
+          <td class="num ${cls(t[T.ADJ])}">${signed(t[T.ADJ], lots(t[T.ADJ]))}</td>
+          <td class="num ${cls(t[T.VALUE])}">${money(t[T.VALUE])}</td>
+          <td class="num">${pct(t[T.PW])} → ${pct(t[T.W])}</td></tr>`).join('') + '</table>' +
+        (hist.length > 400 ? `<div class="note">僅顯示最近 400 筆,共 ${hist.length} 筆</div>` : '')
+      : '<div class="empty">尚無買賣紀錄</div>') + '</div>';
+}
+
+/* ---------- 路由與控制 ---------- */
+function render() {
+  if (!DATA.dates.length) {
+    $('side').classList.add('hidden');
+    $('app').innerHTML = `<div class="card empty">還沒有任何持股資料。${LIVE ? '請按右上角的「更新資料」。' : '請先執行 python run.py daily。'}</div>`;
+    return;
+  }
+  let [, view, arg, tab] = curRoute().split('/');
+  arg = decodeURIComponent(arg || '');
+  if (!view) view = 'list';
+  let html;
+  if (view === 'etf') {
+    if (!DATA.etfs[arg]) arg = (lastEtf && DATA.etfs[lastEtf]) ? lastEtf : Object.keys(DATA.etfs)[0];
+    if (!ETF_TABS.some(t => t[0] === tab)) tab = lastTab;
+    lastEtf = arg; lastTab = tab;
+    renderSide(arg, tab);
+    html = etfPage(arg, tab);
+  } else html = view === 'stock' ? stockPage(arg) : view === 'overview' ? overview() : listPage();
+  $('side').classList.toggle('hidden', view !== 'etf');
+  $('app').innerHTML = html + `<div class="note">資料來源:各投信官網每日公告之投資組合、臺灣證券交易所與櫃買中心公開行情。資料產生時間 ${esc(DATA.generated)}。持股異動依前後兩日持股推算,金額為估計值;僅供研究參考,不構成投資建議。</div>`;
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.tab === view));
+  const i = DATA.dates.indexOf(curDate);
+  $('date').value = curDate;
+  $('prev').disabled = i <= 0;
+  $('next').disabled = i >= DATA.dates.length - 1;
+  const m = $('mobile-etf');
+  if (m) m.onchange = () => go(`/etf/${m.value}/${lastTab}`);
+}
+function rerender(keepScroll) {
+  const m = document.querySelector('main'), top = m.scrollTop;
+  render();
+  m.scrollTop = keepScroll ? top : 0;
+}
+function setup() {
+  if (!DATA.dates.includes(curDate)) curDate = DATA.dates[DATA.dates.length - 1];
+  $('date').innerHTML = DATA.dates.slice().reverse().map(d => `<option>${esc(d)}</option>`).join('');
+  $('search-list').innerHTML =
+    Object.entries(DATA.etfs).map(([c, e]) => `<option value="${esc(c)} ${esc(e.name)}">`).join('') +
+    Object.entries(DATA.names).map(([c, n]) => `<option value="${esc(c)} ${esc(n)}">`).join('');
+  rerender(true);
+}
+$('date').onchange = () => { curDate = $('date').value; rerender(true); };
+const step = n => { const d = DATA.dates[DATA.dates.indexOf(curDate) + n]; if (d) { curDate = d; rerender(true); } };
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+function goSearch() {
+  const q = $('search').value.trim();
+  if (!q) return;
+  const code = q.split(/\s+/)[0].toUpperCase();
+  let hit = DATA.etfs[code] ? ['etf', code] : DATA.names[code] ? ['stock', code] : null;
+  if (!hit) {
+    const e = Object.entries(DATA.etfs).find(([, x]) => x.name.includes(q));
+    const s = Object.entries(DATA.names).find(([, n]) => n && n.includes(q));
+    hit = e ? ['etf', e[0]] : s ? ['stock', s[0]] : null;
+  }
+  if (hit) { go(`/${hit[0]}/${hit[1]}`); $('search').value = ''; $('search').blur(); }
+}
+$('search').addEventListener('change', goSearch);
+$('search').addEventListener('keydown', ev => { if (ev.key === 'Enter') goSearch(); });
+document.addEventListener('click', ev => {
+  const el = ev.target;
+  const a = el.closest('a');
+  if (a) {
+    if (a.dataset.date) curDate = a.dataset.date;
+    const href = a.getAttribute('href') || '';
+    if (MODE === 'artifact' && href.startsWith('#/')) { ev.preventDefault(); go(href.slice(1)); }
+    return;
+  }
+  const sort = el.closest('th[data-sort]'), hs = el.closest('th[data-hsort]'), kind = el.closest('[data-kind]'),
+        rg = el.closest('[data-range]'), row = el.closest('tr[data-href]');
+  const flip = (st, key) => { if (st.key === key) st.dir = -st.dir; else { st.key = key; st.dir = key === 'code' ? 1 : -1; } };
+  if (sort) { flip(listSort, sort.dataset.sort); rerender(true); }
+  else if (hs) { flip(holdSort, hs.dataset.hsort); rerender(true); }
+  else if (kind) { const k = kind.dataset.kind; kindsOn.has(k) ? kindsOn.delete(k) : kindsOn.add(k); rerender(true); }
+  else if (rg) { range = +rg.dataset.range; rerender(true); }
+  else if (row) go(row.dataset.href.slice(1));
+});
+window.addEventListener('hashchange', () => rerender(false));
+
+/* ---------- 更新資料(僅本機介面) ---------- */
+async function loadData() { DATA = await (await fetch(MODE === 'artifact' ? 'data.json' : 'api/data')).json(); setup(); }
+function showStatus(j) {
+  const el = $('status');
+  if (j.running) {
+    el.className = 'show';
+    el.innerHTML = `<progress max="${j.total || 1}" value="${j.done}"></progress>${esc(j.message)}${j.total ? `(${j.done}/${j.total})` : ''}`;
+  } else if (j.finished_at) {
+    el.className = 'show';
+    el.textContent = `上次更新:${j.finished_at} ${j.message}` + (j.errors.length ? `,抓取失敗:${j.errors.join('、')}` : '');
+  }
+  $('refresh').disabled = j.running;
+  $('refresh').textContent = j.running ? '更新中…' : '更新資料';
+}
+async function poll() {
+  const j = await (await fetch('api/status')).json();
+  showStatus(j);
+  if (j.running) setTimeout(poll, 1000); else if (j.finished_at) await loadData();
+}
+if (LIVE) {
+  $('refresh').hidden = false;
+  $('refresh').onclick = async () => { showStatus(await (await fetch('api/refresh', {method: 'POST'})).json()); setTimeout(poll, 800); };
+  loadData().then(() => fetch('api/status')).then(r => r.json()).then(j => { if (j.running) poll(); })
+    .catch(e => { $('app').innerHTML = `<div class="card empty">載入失敗:${esc(e.message)}</div>`; });
+} else if (DATA === null) {
+  loadData().catch(e => { $('app').innerHTML = `<div class="card empty">載入失敗:${esc(e.message)}</div>`; });
+} else setup();
+</script>
+</body>
+</html>

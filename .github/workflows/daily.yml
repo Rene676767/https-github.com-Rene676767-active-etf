@@ -1,0 +1,63 @@
+name: daily-update
+
+on:
+  schedule:
+    - cron: "30 12 * * 1-5"   # 台灣時間週一至週五 20:30
+    - cron: "30 15 * * 1-5"   # 23:30 再跑一次,補上較晚公告的投信
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-update
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Taipei
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests
+
+      - name: 取回資料庫 (存放在 data 分支)
+        run: |
+          mkdir -p data
+          if git fetch --depth=1 origin data; then
+            git show FETCH_HEAD:etf.db > data/etf.db
+          fi
+
+      - name: 抓取最新持股與股價,產生網頁
+        run: python run.py daily
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      - name: 存回資料庫 (data 分支只保留最新一版)
+        run: |
+          tmp=$(mktemp -d)
+          cp data/etf.db "$tmp/etf.db"
+          cd "$tmp"
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add etf.db
+          git commit -q -m "data: $(date +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
