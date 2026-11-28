@@ -3,3 +3,4 @@ site/
 *.log
 __pycache__/
 .claude/
+*.zip

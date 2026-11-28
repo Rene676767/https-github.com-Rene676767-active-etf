@@ -7,16 +7,21 @@
   python run.py status                       顯示各 ETF 的資料涵蓋範圍
 """
 import argparse
+import json
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from pathlib import Path
 
 from tracker import dashboard, db, prices, registry, sources
 
 PAUSE = 0.4            # 每次請求間隔秒數,避免對投信網站造成負擔
 MAX_ERRORS = 5         # 同一家投信連續失敗幾次就先跳過
-GAP_DAYS = 14          # 每日更新時往回檢查幾天,補齊漏抓的日子
+BLOCKED = ["mega"]     # 會擋雲端主機的投信:由本機抓了再上傳
+EXTRA_DAYS = 20        # 上傳最近幾個交易日
+EXTRA = Path(__file__).resolve().parent / "extra" / "snapshots.json"
+GAP_DAYS = 14         # 每日更新時往回檢查幾天,補齊漏抓的日子
 STOP_AFTER = 12       # 回補時連續幾個平日沒資料就停(已早於掛牌日)
 
 
@@ -193,6 +198,43 @@ def cmd_build(conn, args):
     print(f"儀表板已產生:{path}")
 
 
+def cmd_export(conn, args):
+    """把雲端主機抓不到的投信(BLOCKED)最近的持股寫成 extra/snapshots.json,
+    由本機上傳後,雲端執行時用 import 補進資料庫。"""
+    out = {}
+    marks = ",".join("?" * len(BLOCKED))
+    for e in conn.execute(f"SELECT code FROM etfs WHERE source IN ({marks})", BLOCKED):
+        snaps = conn.execute("SELECT date, units, aum, nav FROM snapshots WHERE etf=? "
+                             "ORDER BY date DESC LIMIT ?", (e["code"], EXTRA_DAYS)).fetchall()
+        out[e["code"]] = [
+            {"date": s["date"], "units": s["units"], "aum": s["aum"], "nav": s["nav"],
+             "holdings": [list(h) for h in conn.execute(
+                 "SELECT stock, name, shares, weight FROM holdings WHERE etf=? AND date=? "
+                 "ORDER BY stock", (e["code"], s["date"]))]}
+            for s in reversed(snaps)]
+    text = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+    EXTRA.parent.mkdir(exist_ok=True)
+    if not EXTRA.exists() or EXTRA.read_text(encoding="utf-8") != text:
+        EXTRA.write_text(text, encoding="utf-8")
+        print(f"已更新 {EXTRA.name}:" + "、".join(f"{k} 至 {v[-1]['date']}" for k, v in out.items() if v))
+
+
+def cmd_import(conn, args):
+    if not EXTRA.exists():
+        return
+    n = 0
+    for etf, snaps in json.loads(EXTRA.read_text(encoding="utf-8")).items():
+        have = {r[0] for r in conn.execute("SELECT date FROM snapshots WHERE etf=?", (etf,))}
+        for s in snaps:
+            if s["date"] not in have:
+                db.save_snapshot(conn, etf, sources.Snapshot(
+                    s["date"], s["units"], s["aum"], s["nav"], [tuple(h) for h in s["holdings"]]))
+                db.log_fetch(conn, etf, s["date"], "import", "ok", data_date=s["date"])
+                n += 1
+    conn.commit()
+    print(f"從 {EXTRA.name} 補進 {n} 筆")
+
+
 def cmd_status(conn, args):
     for r in conn.execute(
             "SELECT e.code, e.name, e.source, COUNT(s.date) n, MIN(s.date) a, MAX(s.date) b "
@@ -208,6 +250,8 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("daily")
     sub.add_parser("poll")
+    sub.add_parser("export")
+    sub.add_parser("import")
     b = sub.add_parser("backfill")
     b.add_argument("--start", default="2025-05-01")
     b.add_argument("--end")
@@ -218,7 +262,8 @@ def main():
     sub.add_parser("status")
     args = p.parse_args()
     conn = db.connect()
-    {"daily": cmd_daily, "poll": cmd_poll, "backfill": cmd_backfill, "build": cmd_build, "prices": cmd_prices,
+    {"daily": cmd_daily, "poll": cmd_poll, "export": cmd_export, "import": cmd_import,
+     "backfill": cmd_backfill, "build": cmd_build, "prices": cmd_prices,
      "share": lambda c, a: print(f"分享頁面檔案已產生:{dashboard.build_artifact(c)}"),
      "status": cmd_status}[args.cmd](conn, args)
 
